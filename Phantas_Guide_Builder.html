@@ -75,7 +75,7 @@
 
   <div class="card">
     <h2><span class="step-num">1</span> Connect Your Repository</h2>
-    <p class="sub">Point this at the <code>manifest.json</code> you host (e.g. on GitHub). It lists your available Title Pages and QR/back pages. See the README for the exact format.</p>
+    <p class="sub">Pre-connected to the Map &amp; Task Guide Builder repository &mdash; it loads automatically below. Change the URL and click Load Repository only if you want to point this at a different manifest.</p>
 
     <label for="repoUrl">Manifest URL</label>
     <input type="url" id="repoUrl" placeholder="https://raw.githubusercontent.com/your-org/your-repo/main/manifest.json">
@@ -285,10 +285,15 @@ async function loadRepository() {
 
 document.getElementById("loadRepoBtn").addEventListener("click", loadRepository);
 
-// Restore last-used repo URL
-(function restoreRepoUrl() {
+// This tool is wired to Cobotiq's Map & Task Guide Builder repository by
+// default. Change the field and click Load Repository to point it
+// somewhere else instead — your choice is remembered for next time.
+const DEFAULT_MANIFEST_URL = "https://raw.githubusercontent.com/Watkins32005/Map_Task_Guide_Builderv2/main/manifest.json";
+
+(function restoreRepoUrlAndAutoLoad() {
   const saved = localStorage.getItem("phantasGuideBuilder.repoUrl");
-  if (saved) document.getElementById("repoUrl").value = saved;
+  document.getElementById("repoUrl").value = saved || DEFAULT_MANIFEST_URL;
+  loadRepository();
 })();
 
 function renderTitlePageList() {
