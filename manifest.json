@@ -32,6 +32,10 @@
     }
   ],
   "machineTypes": [
-    { "id": "phantas", "label": "Phantas" }
+    { "id": "phantas", "label": "Phantas" },
+    { "id": "omnie", "label": "Omnie" },
+    { "id": "scrubber_50", "label": "Scrubber 50" },
+    { "id": "vacuum_40", "label": "Vacuum 40" },
+    { "id": "beetle", "label": "Beetle" }
   ]
 }
