@@ -30,5 +30,8 @@
       "label": "BradyPlus & Cobotiq Service Support (Equity)",
       "url": "https://raw.githubusercontent.com/Watkins32005/Map_Task_Guide_Builderv2/main/qr-pages/equity_support.pdf"
     }
+  ],
+  "machineTypes": [
+    { "id": "phantas", "label": "Phantas" }
   ]
 }

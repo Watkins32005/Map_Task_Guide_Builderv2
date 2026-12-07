@@ -15,9 +15,12 @@ Map & Task Guide content pages itself.
    (It's remembered in your browser after the first time.)
 3. **Cover / Title Page** — pick one, fill in Site Name, Site Address,
    Robot S/N, and upload the site photo.
-4. **Map & Task Guide Pages** — pick Standard or Workstation (v1.3) style,
-   then add one entry per map with its Map Name, Task Name, Localization
-   Point, and two photos.
+4. **Map & Task Guide Pages** — this layout is generic (one shared design
+   for every machine type), so there's no style to pick. Choose the
+   Machine Type from the dropdown (or type one in the override box if it
+   isn't listed yet), confirm the Robot S/N, then add one entry per map
+   with its Map Name, Task Name, Localization Point, and two photos
+   (Point Photo and Map Screenshot).
 5. **QR / Back Pages** — check whichever ones apply, reorder with the
    &uarr;/&darr; buttons.
 6. Click **Generate PDF**.
@@ -52,6 +55,15 @@ cover or QR page:
 All five were extracted directly from the original Cobotiq template
 PDFs, not placeholders.
 
+**`machineTypes`** (in `manifest.json`, no files needed)
+- A plain list of `{ "id": "...", "label": "..." }` entries that fill the
+  Machine Type dropdown on the Map & Task Guide Pages step. `label` is
+  what's shown in the dropdown and what's printed into the page header's
+  "Robot Type" field. Add a new machine type by adding an entry here —
+  no PDF, no code change. Anyone can also just type an unlisted machine
+  type into the override box in the tool itself for a one-off guide,
+  without touching this repo at all.
+
 ### Manifest format
 
 ```json
@@ -61,6 +73,9 @@ PDFs, not placeholders.
   ],
   "qrPages": [
     { "id": "...", "label": "...", "url": "https://raw.githubusercontent.com/.../file.pdf" }
+  ],
+  "machineTypes": [
+    { "id": "...", "label": "..." }
   ]
 }
 ```
@@ -69,6 +84,10 @@ PDFs, not placeholders.
 and Photo land (in points, measured from the page's top-left, on a
 standard 612&times;792 page) — see the `equity` entry above for a real
 example. Leave these out and the default layout (used by v1.2/v1.3) applies.
+
+`machineTypes` entries are just `id`/`label` pairs — no layout fields,
+since the Robot Type text always lands in the same spot in the page
+header.
 
 ## A couple of honest notes
 
