@@ -25,7 +25,10 @@ Map & Task Guide content pages itself.
    report link copied from the eyeball icon under "Operating" in GS
    Cloud's Task Analysis tab — the tool fetches that report image and
    automatically crops it down to just the map section. If you fill in
-   the report link, it's used instead of the uploaded screenshot.
+   the report link, it's used instead of the uploaded screenshot, and
+   Map Name / Task Name are read straight off the report and filled in
+   for you as soon as you paste the link (double-check them, since
+   they're read from the image with OCR and can occasionally misread).
 5. **QR / Back Pages** — check whichever ones apply, reorder with the
    &uarr;/&darr; buttons.
 6. Click **Generate PDF**.

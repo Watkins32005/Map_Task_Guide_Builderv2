@@ -193,7 +193,8 @@
           <summary>Or paste a GS Cloud report link</summary>
           <div class="inner">
             <input type="url" data-field="mapReportUrl" placeholder="https://bot-us.gs-robot.com/robot-task/task/report/...">
-            <div class="hint">If you fill this in, the map is fetched and cropped from that report link automatically, instead of using the uploaded screenshot above.</div>
+            <div class="hint">If you fill this in, the map is fetched and cropped from that report link automatically, instead of using the uploaded screenshot above. Map Name and Task Name above are also read from the report and filled in for you.</div>
+            <div class="hint" data-role="reportUrlStatus"></div>
           </div>
         </details>
       </div>
@@ -406,6 +407,7 @@ function addEntry() {
   entriesDiv.appendChild(node);
   renumberEntries();
   wireRemoveButtons();
+  wireMapReportUrlInputs();
 }
 
 function renumberEntries() {
@@ -417,6 +419,43 @@ function renumberEntries() {
 function wireRemoveButtons() {
   entriesDiv.querySelectorAll('[data-action="remove"]').forEach((btn) => {
     btn.onclick = () => { btn.closest(".entry").remove(); renumberEntries(); };
+  });
+}
+
+/* As soon as a GS Cloud report link is pasted in (on blur/change), fetch
+   it right away so Map Name and Task Name get filled in for the person
+   to see and double-check before they even hit Generate PDF -- Generate
+   time reuses this same fetch via getOrFetchReportData's cache rather
+   than doing it twice. */
+function wireMapReportUrlInputs() {
+  entriesDiv.querySelectorAll(".entry").forEach((entryEl) => {
+    const urlInput = entryEl.querySelector('[data-field="mapReportUrl"]');
+    const statusEl = entryEl.querySelector('[data-role="reportUrlStatus"]');
+    urlInput.onchange = async () => {
+      const url = urlInput.value.trim();
+      if (!url) { statusEl.textContent = ""; return; }
+      statusEl.textContent = "Fetching the report and reading Map Name / Task Name...";
+      urlInput.disabled = true;
+      try {
+        const data = await getOrFetchReportData(entryEl, url);
+        const filled = [];
+        if (data.mapName) {
+          entryEl.querySelector('[data-field="mapName"]').value = data.mapName;
+          filled.push("Map Name");
+        }
+        if (data.taskName) {
+          entryEl.querySelector('[data-field="taskName"]').value = data.taskName;
+          filled.push("Task Name");
+        }
+        statusEl.textContent = filled.length
+          ? `Map fetched and cropped. Filled in ${filled.join(" and ")} from the report -- check them and edit if needed.`
+          : "Map fetched and cropped, but couldn't read Map Name / Task Name off the report image. Fill those in yourself.";
+      } catch (e) {
+        statusEl.textContent = e.message;
+      } finally {
+        urlInput.disabled = false;
+      }
+    };
   });
 }
 
@@ -473,7 +512,7 @@ async function embedImageAuto(pdfDoc, file) {
    both margins is not. A short debounce window on top of that ignores
    any remaining 1-2px artifacts.
    ---------------------------------------------------------------------- */
-async function fetchAndCropMapFromReportUrl(url) {
+async function fetchReportImageAnalysis(url) {
   let resp;
   try {
     resp = await fetch(url, { mode: "cors", cache: "no-store" });
@@ -531,14 +570,85 @@ async function fetchAndCropMapFromReportUrl(url) {
     throw new Error('Couldn\'t automatically find the map section in that report image. Use the "Map Screenshot" upload instead.');
   }
 
-  const cropH = endY - startY;
-  const cropCanvas = document.createElement("canvas");
-  cropCanvas.width = W;
-  cropCanvas.height = cropH;
-  cropCanvas.getContext("2d").drawImage(canvas, 0, startY, W, cropH, 0, 0, W, cropH);
+  return { canvas, W, H, startY, endY };
+}
 
-  const croppedBlob = await new Promise((resolve) => cropCanvas.toBlob(resolve, "image/png"));
-  return new Uint8Array(await croppedBlob.arrayBuffer());
+function cropCanvasRegion(canvas, y0, y1) {
+  const W = canvas.width;
+  const h = y1 - y0;
+  const out = document.createElement("canvas");
+  out.width = W;
+  out.height = h;
+  out.getContext("2d").drawImage(canvas, 0, y0, W, h, 0, 0, W, h);
+  return out;
+}
+
+async function canvasToPngBytes(canvas) {
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/* ----------------------------------------------------------------------
+   Reading the Map Name / Task Name straight off the report image.
+
+   The same report PNG has a header block (above the light-blue map card
+   found above) that renders plain text lines like "Task Name : ..." and
+   "Map Name: ...". There's no text layer -- it's pixels, like the rest
+   of the image -- so this runs OCR (Tesseract.js, loaded from a CDN the
+   first time it's needed) on just that header crop and regexes the two
+   lines out of the recognized text.
+   ---------------------------------------------------------------------- */
+let tesseractLoadPromise = null;
+function loadTesseract() {
+  if (typeof Tesseract !== "undefined") return Promise.resolve();
+  if (!tesseractLoadPromise) {
+    tesseractLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js";
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("Couldn't load the text-reading library (check your internet connection)."));
+      document.head.appendChild(s);
+    });
+  }
+  return tesseractLoadPromise;
+}
+
+async function extractMapAndTaskNameFromHeader(headerCanvas) {
+  await loadTesseract();
+  const headerBlob = await new Promise((resolve) => headerCanvas.toBlob(resolve, "image/png"));
+  const result = await Tesseract.recognize(headerBlob, "eng");
+  const text = result.data.text;
+  const mapMatch = text.match(/Map\s*Name\s*[:：]\s*(.+)/i);
+  const taskMatch = text.match(/Task\s*Name\s*[:：]\s*(.+)/i);
+  return {
+    mapName: mapMatch ? mapMatch[1].trim() : "",
+    taskName: taskMatch ? taskMatch[1].trim() : "",
+  };
+}
+
+/* Per-entry cache so pasting a report link (which triggers an immediate
+   autofill of Map Name / Task Name) and then clicking Generate PDF don't
+   fetch + decode the same multi-megapixel report image twice. Keyed by
+   the entry's wrapper element so each Map & Task page has its own slot. */
+const reportDataCache = new WeakMap();
+
+async function getOrFetchReportData(entryEl, url) {
+  const cached = reportDataCache.get(entryEl);
+  if (cached && cached.url === url) return cached;
+  const analysis = await fetchReportImageAnalysis(url);
+  const mapCanvas = cropCanvasRegion(analysis.canvas, analysis.startY, analysis.endY);
+  const mapPngBytes = await canvasToPngBytes(mapCanvas);
+  const headerCanvas = cropCanvasRegion(analysis.canvas, 0, analysis.startY);
+  let names = { mapName: "", taskName: "" };
+  try {
+    names = await extractMapAndTaskNameFromHeader(headerCanvas);
+  } catch (e) {
+    // OCR is a nice-to-have on top of the map crop; don't fail the whole
+    // fetch just because the text-reading library couldn't load or run.
+  }
+  const data = { url, mapPngBytes, mapName: names.mapName, taskName: names.taskName };
+  reportDataCache.set(entryEl, data);
+  return data;
 }
 
 function fitBox(imgW, imgH, box) {
@@ -667,7 +777,7 @@ document.getElementById("generateBtn").addEventListener("click", async () => {
       if (!mapName || !taskName || !pointName) {
         throw new Error(`Map & Task Page #${i + 1}: Map Name, Task Name, and Point Name are all required.`);
       }
-      return { mapName, taskName, pointName, pointPhotoFile: get("pointPhoto").files[0], mapPhotoFile: get("mapPhoto").files[0], mapReportUrl: get("mapReportUrl").value.trim() };
+      return { entryEl: el, mapName, taskName, pointName, pointPhotoFile: get("pointPhoto").files[0], mapPhotoFile: get("mapPhoto").files[0], mapReportUrl: get("mapReportUrl").value.trim() };
     });
     // ---- QR / back pages: repository selections (in chosen order) + direct uploads ----
     const qrSources = []; // each: {bytes} or {file}
@@ -733,8 +843,8 @@ document.getElementById("generateBtn").addEventListener("click", async () => {
       let mapImg;
       if (entry.mapReportUrl) {
         setStatus(`Fetching map from GS Cloud report link for page ${i + 1}...`);
-        const croppedMapBytes = await fetchAndCropMapFromReportUrl(entry.mapReportUrl);
-        mapImg = await outDoc.embedPng(croppedMapBytes);
+        const reportData = await getOrFetchReportData(entry.entryEl, entry.mapReportUrl);
+        mapImg = await outDoc.embedPng(reportData.mapPngBytes);
       } else {
         mapImg = await embedImageAuto(outDoc, entry.mapPhotoFile);
       }
