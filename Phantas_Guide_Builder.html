@@ -62,6 +62,9 @@
   details.fallback { margin-top:10px; }
   details.fallback summary { cursor:pointer; font-size:12.5px; color:var(--accent); font-weight:600; }
   details.fallback .inner { padding-top:10px; }
+  .map-report-block input[type="url"] { margin-bottom:8px; }
+  .map-preview-label { font-size:11px; color:var(--muted); margin-top:10px; margin-bottom:4px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+  .map-preview { display:block; max-width:100%; border:1px solid var(--line); border-radius:6px; }
 </style>
 </head>
 <body>
@@ -187,14 +190,20 @@
         <input type="file" accept="image/png, image/jpeg" data-field="pointPhoto">
       </div>
       <div>
-        <label>Map Screenshot</label>
-        <input type="file" accept="image/png, image/jpeg" data-field="mapPhoto">
+        <label>Map Image</label>
+        <div class="map-report-block">
+          <input type="url" data-field="mapReportUrl" placeholder="Paste a GS Cloud report link">
+          <button class="btn btn-secondary btn-small" type="button" data-action="fetchReport">Fetch Map, Map Name &amp; Task Name</button>
+          <div class="hint">Pulls the map, crops it to just the map section, and reads Map Name / Task Name off the report image. Check the preview and the filled-in names below before generating.</div>
+          <div class="hint" data-role="reportUrlStatus"></div>
+          <div class="map-preview-label" data-role="mapPreviewLabel" style="display:none;">Cropped map preview</div>
+          <img data-role="mapPreview" class="map-preview" style="display:none;" alt="Cropped map preview">
+        </div>
         <details class="fallback">
-          <summary>Or paste a GS Cloud report link</summary>
+          <summary>Or upload a Map Screenshot instead</summary>
           <div class="inner">
-            <input type="url" data-field="mapReportUrl" placeholder="https://bot-us.gs-robot.com/robot-task/task/report/...">
-            <div class="hint">If you fill this in, the map is fetched and cropped from that report link automatically, instead of using the uploaded screenshot above. Map Name and Task Name above are also read from the report and filled in for you.</div>
-            <div class="hint" data-role="reportUrlStatus"></div>
+            <input type="file" accept="image/png, image/jpeg" data-field="mapPhoto">
+            <div class="hint">Only used if the report link above is left blank.</div>
           </div>
         </details>
       </div>
@@ -422,22 +431,49 @@ function wireRemoveButtons() {
   });
 }
 
-/* As soon as a GS Cloud report link is pasted in (on blur/change), fetch
-   it right away so Map Name and Task Name get filled in for the person
-   to see and double-check before they even hit Generate PDF -- Generate
-   time reuses this same fetch via getOrFetchReportData's cache rather
-   than doing it twice. */
+/* Fetching a report link can be triggered two ways: pasting the link
+   and tabbing/clicking away (on blur/change), or pressing the explicit
+   "Fetch" button -- both run the exact same routine, which fills in
+   Map Name / Task Name, shows a status line, and renders the actual
+   cropped map image so you can visually confirm the crop looks right
+   before generating the PDF. Generate PDF time reuses this same fetch
+   via getOrFetchReportData's cache rather than doing it twice. */
 function wireMapReportUrlInputs() {
   entriesDiv.querySelectorAll(".entry").forEach((entryEl) => {
     const urlInput = entryEl.querySelector('[data-field="mapReportUrl"]');
+    const fetchBtn = entryEl.querySelector('[data-action="fetchReport"]');
     const statusEl = entryEl.querySelector('[data-role="reportUrlStatus"]');
-    urlInput.onchange = async () => {
+    const previewLabel = entryEl.querySelector('[data-role="mapPreviewLabel"]');
+    const previewImg = entryEl.querySelector('[data-role="mapPreview"]');
+
+    function setPreview(mapPngBytes) {
+      if (previewImg.src && previewImg.src.startsWith("blob:")) {
+        URL.revokeObjectURL(previewImg.src);
+      }
+      const blobUrl = URL.createObjectURL(new Blob([mapPngBytes], { type: "image/png" }));
+      previewImg.src = blobUrl;
+      previewImg.style.display = "block";
+      previewLabel.style.display = "block";
+    }
+
+    function clearPreview() {
+      if (previewImg.src && previewImg.src.startsWith("blob:")) {
+        URL.revokeObjectURL(previewImg.src);
+      }
+      previewImg.removeAttribute("src");
+      previewImg.style.display = "none";
+      previewLabel.style.display = "none";
+    }
+
+    async function runFetch() {
       const url = urlInput.value.trim();
-      if (!url) { statusEl.textContent = ""; return; }
-      statusEl.textContent = "Fetching the report and reading Map Name / Task Name...";
+      if (!url) { statusEl.textContent = ""; clearPreview(); return; }
+      statusEl.textContent = "Fetching the report, cropping the map, and reading Map Name / Task Name...";
       urlInput.disabled = true;
+      fetchBtn.disabled = true;
       try {
         const data = await getOrFetchReportData(entryEl, url);
+        setPreview(data.mapPngBytes);
         const filled = [];
         if (data.mapName) {
           entryEl.querySelector('[data-field="mapName"]').value = data.mapName;
@@ -448,14 +484,19 @@ function wireMapReportUrlInputs() {
           filled.push("Task Name");
         }
         statusEl.textContent = filled.length
-          ? `Map fetched and cropped. Filled in ${filled.join(" and ")} from the report -- check them and edit if needed.`
-          : "Map fetched and cropped, but couldn't read Map Name / Task Name off the report image. Fill those in yourself.";
+          ? `Map fetched and cropped (preview below). Filled in ${filled.join(" and ")} from the report -- check them and edit if needed.`
+          : "Map fetched and cropped (preview below), but couldn't read Map Name / Task Name off the report image. Fill those in yourself.";
       } catch (e) {
+        clearPreview();
         statusEl.textContent = e.message;
       } finally {
         urlInput.disabled = false;
+        fetchBtn.disabled = false;
       }
-    };
+    }
+
+    urlInput.onchange = runFetch;
+    fetchBtn.onclick = runFetch;
   });
 }
 
