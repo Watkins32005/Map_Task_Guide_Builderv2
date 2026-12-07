@@ -17,6 +17,31 @@
       "nameBox":    { "left": 74.6, "right": 460, "top": 132, "bottom": 216 },
       "addressBox": { "left": 78.4, "right": 460, "top": 220, "bottom": 240 },
       "photoBox":   { "left": 10,   "right": 585.5, "top": 268.1, "bottom": 492.4 }
+    },
+    {
+      "id": "omnie",
+      "label": "Omnie Title Page",
+      "url": "https://raw.githubusercontent.com/Watkins32005/Map_Task_Guide_Builderv2/main/title-pages/omnie_title.pdf"
+    },
+    {
+      "id": "vacuum_40_v1_5",
+      "label": "Vacuum 40 v1.5 Title Page",
+      "url": "https://raw.githubusercontent.com/Watkins32005/Map_Task_Guide_Builderv2/main/title-pages/vacuum_40_v1_5_title.pdf"
+    },
+    {
+      "id": "vacuum_40_v2_0",
+      "label": "Vacuum 40 v2.0 Title Page",
+      "url": "https://raw.githubusercontent.com/Watkins32005/Map_Task_Guide_Builderv2/main/title-pages/vacuum_40_v2_0_title.pdf"
+    },
+    {
+      "id": "scrubber_50_v3_7",
+      "label": "Scrubber 50 v3.7 Title Page",
+      "url": "https://raw.githubusercontent.com/Watkins32005/Map_Task_Guide_Builderv2/main/title-pages/scrubber_50_v3_7_title.pdf"
+    },
+    {
+      "id": "scrubber_50_v4_0_v4_2",
+      "label": "Scrubber 50 v4.0-v4.2 Title Page",
+      "url": "https://raw.githubusercontent.com/Watkins32005/Map_Task_Guide_Builderv2/main/title-pages/scrubber_50_v4_0_v4_2_title.pdf"
     }
   ],
   "qrPages": [
