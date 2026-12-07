@@ -679,7 +679,15 @@ async function getOrFetchReportData(entryEl, url) {
   const analysis = await fetchReportImageAnalysis(url);
   const mapCanvas = cropCanvasRegion(analysis.canvas, analysis.startY, analysis.endY);
   const mapPngBytes = await canvasToPngBytes(mapCanvas);
-  const headerCanvas = cropCanvasRegion(analysis.canvas, 0, analysis.startY);
+  // The "Map Name" / "Type of Operation" sub-header sits just above the map
+  // card -- but how close varies by report, and on some it lands right at
+  // (or just past) the exact pixel row the map-card color detector locks
+  // onto as the card's start, which would otherwise chop the text off
+  // before OCR ever sees it. Padding the header crop well past that
+  // boundary costs nothing (it's just blank map-card background there --
+  // no text for OCR to misread) and reliably keeps the line intact.
+  const headerCropEnd = Math.min(analysis.startY + 150, analysis.H);
+  const headerCanvas = cropCanvasRegion(analysis.canvas, 0, headerCropEnd);
   let names = { mapName: "", taskName: "" };
   try {
     names = await extractMapAndTaskNameFromHeader(headerCanvas);
