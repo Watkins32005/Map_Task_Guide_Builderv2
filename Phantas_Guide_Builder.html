@@ -189,6 +189,13 @@
       <div>
         <label>Map Screenshot</label>
         <input type="file" accept="image/png, image/jpeg" data-field="mapPhoto">
+        <details class="fallback">
+          <summary>Or paste a GS Cloud report link</summary>
+          <div class="inner">
+            <input type="url" data-field="mapReportUrl" placeholder="https://bot-us.gs-robot.com/robot-task/task/report/...">
+            <div class="hint">If you fill this in, the map is fetched and cropped from that report link automatically, instead of using the uploaded screenshot above.</div>
+          </div>
+        </details>
       </div>
     </div>
   </div>
@@ -443,6 +450,97 @@ async function embedImageAuto(pdfDoc, file) {
   return pdfDoc.embedJpg(bytes);
 }
 
+/* ----------------------------------------------------------------------
+   GS Cloud report-link map fetch.
+
+   A GS Cloud task report link (copied from the eyeball icon in Task
+   Analysis) resolves to a single tall PNG image: a dark header/nav bar,
+   then a light-blue "card" containing the floor-plan map, then white
+   stat cards (Task Completion Rate, Battery, Water Usage, coverage
+   charts, etc) below. These links are public and CORS-open, so this can
+   be fetched directly from the browser with no server/proxy.
+
+   Rather than hard-coding pixel offsets (the map card is always roughly
+   the same distance from the top, but its bottom varies report to report
+   depending on how tall the stats section below ends up being), this
+   finds the card by color: both the left and right margins of the image
+   stay a uniform light-blue background color for the full height of the
+   map card, even where the floor-plan drawing itself is white. It samples
+   3 points along each margin (6 total) per row and requires a majority
+   to match the light-blue background -- a single margin can briefly read
+   as "not card" where a route line or boundary happens to touch that
+   edge, so a plain single-column scan is sometimes fooled; voting across
+   both margins is not. A short debounce window on top of that ignores
+   any remaining 1-2px artifacts.
+   ---------------------------------------------------------------------- */
+async function fetchAndCropMapFromReportUrl(url) {
+  let resp;
+  try {
+    resp = await fetch(url, { mode: "cors", cache: "no-store" });
+  } catch (e) {
+    throw new Error(`Couldn't reach that report link (${e.message}). Double-check the link, or use the "Map Screenshot" upload instead.`);
+  }
+  if (!resp.ok) {
+    throw new Error(`That report link returned an error (HTTP ${resp.status}). Double-check the link, or use the "Map Screenshot" upload instead.`);
+  }
+  const blob = await resp.blob();
+  if (!blob.type.includes("image")) {
+    throw new Error('That link didn\'t return an image. Make sure it\'s the report link copied from the eyeball icon under "Operating" in GS Cloud Task Analysis.');
+  }
+
+  const bitmap = await createImageBitmap(blob);
+  const W = bitmap.width, H = bitmap.height;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(bitmap, 0, 0);
+  const data = ctx.getImageData(0, 0, W, H).data;
+
+  function pixelAt(x, y) {
+    const idx = (y * W + x) * 4;
+    return [data[idx], data[idx + 1], data[idx + 2]];
+  }
+  function isLightBlueCardBg([r, g, b]) {
+    return b > 220 && b <= 255 && (b - r) > 15 && (b - r) < 60 && r > 195 && r < 240 && g > 210;
+  }
+
+  const leftXs = [2, 6, 10].filter((x) => x < W);
+  const rightXs = [W - 11, W - 7, W - 3].filter((x) => x >= 0);
+  const sampleXs = [...leftXs, ...rightXs];
+  function rowIsCardBg(y) {
+    let votes = 0;
+    for (const x of sampleXs) if (isLightBlueCardBg(pixelAt(x, y))) votes++;
+    return votes >= Math.ceil(sampleXs.length / 2);
+  }
+
+  const STEP = 2;
+  const DEBOUNCE = 15; // consecutive samples (~30px) required to confirm a real transition
+  let state = false, confirmedState = false, runLen = 0, startY = -1, endY = -1;
+  for (let y = 0; y < H; y += STEP) {
+    const flag = rowIsCardBg(y);
+    if (flag === state) runLen += 1;
+    else { state = flag; runLen = 1; }
+    if (runLen >= DEBOUNCE && confirmedState !== state) {
+      confirmedState = state;
+      if (state) startY = y - (DEBOUNCE - 1) * STEP;
+      else if (startY >= 0 && endY < 0) endY = y - (DEBOUNCE - 1) * STEP;
+    }
+  }
+  if (startY < 0 || endY < 0 || endY <= startY) {
+    throw new Error('Couldn\'t automatically find the map section in that report image. Use the "Map Screenshot" upload instead.');
+  }
+
+  const cropH = endY - startY;
+  const cropCanvas = document.createElement("canvas");
+  cropCanvas.width = W;
+  cropCanvas.height = cropH;
+  cropCanvas.getContext("2d").drawImage(canvas, 0, startY, W, cropH, 0, 0, W, cropH);
+
+  const croppedBlob = await new Promise((resolve) => cropCanvas.toBlob(resolve, "image/png"));
+  return new Uint8Array(await croppedBlob.arrayBuffer());
+}
+
 function fitBox(imgW, imgH, box) {
   const boxW = box.x1 - box.x0, boxH = box.y1 - box.y0;
   const scale = Math.min(boxW / imgW, boxH / imgH);
@@ -569,7 +667,7 @@ document.getElementById("generateBtn").addEventListener("click", async () => {
       if (!mapName || !taskName || !pointName) {
         throw new Error(`Map & Task Page #${i + 1}: Map Name, Task Name, and Point Name are all required.`);
       }
-      return { mapName, taskName, pointName, pointPhotoFile: get("pointPhoto").files[0], mapPhotoFile: get("mapPhoto").files[0] };
+      return { mapName, taskName, pointName, pointPhotoFile: get("pointPhoto").files[0], mapPhotoFile: get("mapPhoto").files[0], mapReportUrl: get("mapReportUrl").value.trim() };
     });
     // ---- QR / back pages: repository selections (in chosen order) + direct uploads ----
     const qrSources = []; // each: {bytes} or {file}
@@ -631,7 +729,15 @@ document.getElementById("generateBtn").addEventListener("click", async () => {
 
       const pointImg = await embedImageAuto(outDoc, entry.pointPhotoFile);
       drawImageInBox(contentPage, pointImg, POINT_PHOTO_BOX);
-      const mapImg = await embedImageAuto(outDoc, entry.mapPhotoFile);
+
+      let mapImg;
+      if (entry.mapReportUrl) {
+        setStatus(`Fetching map from GS Cloud report link for page ${i + 1}...`);
+        const croppedMapBytes = await fetchAndCropMapFromReportUrl(entry.mapReportUrl);
+        mapImg = await outDoc.embedPng(croppedMapBytes);
+      } else {
+        mapImg = await embedImageAuto(outDoc, entry.mapPhotoFile);
+      }
       drawImageInBox(contentPage, mapImg, MAP_PHOTO_BOX);
     }
 

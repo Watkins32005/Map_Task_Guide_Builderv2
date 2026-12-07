@@ -19,8 +19,13 @@ Map & Task Guide content pages itself.
    for every machine type), so there's no style to pick. Choose the
    Machine Type from the dropdown (or type one in the override box if it
    isn't listed yet), confirm the Robot S/N, then add one entry per map
-   with its Map Name, Task Name, Localization Point, and two photos
-   (Point Photo and Map Screenshot).
+   with its Map Name, Task Name, Localization Point, a Point Photo, and
+   a map image. For the map image you can either upload a Map Screenshot
+   directly, or open "Or paste a GS Cloud report link" and paste in the
+   report link copied from the eyeball icon under "Operating" in GS
+   Cloud's Task Analysis tab — the tool fetches that report image and
+   automatically crops it down to just the map section. If you fill in
+   the report link, it's used instead of the uploaded screenshot.
 5. **QR / Back Pages** — check whichever ones apply, reorder with the
    &uarr;/&darr; buttons.
 6. Click **Generate PDF**.
