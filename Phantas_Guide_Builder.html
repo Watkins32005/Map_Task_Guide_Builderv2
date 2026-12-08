@@ -776,12 +776,43 @@ function coverBox(page, box, color, pad = 0) {
   });
 }
 
-function wrapLines(text, font, size, maxWidth) {
+/* Breaks a space-separated word into hyphen-attached chunks so a long
+   hyphenated value (a Map Name like "EOS-FRISCO-Preston", for example)
+   can still wrap onto a new line instead of overflowing -- without ever
+   splitting a chunk mid-word. The hyphen stays on the end of the chunk
+   before the break ("EOS-" / "FRISCO-" / "Preston"), never duplicated or
+   dropped. A word with no hyphen in it is returned as a single chunk. */
+function splitWordAtHyphens(word) {
+  const parts = word.split("-");
+  if (parts.length === 1) return [word];
+  return parts
+    .map((p, i) => (i < parts.length - 1 ? p + "-" : p))
+    .filter(Boolean);
+}
+
+/* Builds a flat list of wrappable chunks from the full text: one entry
+   per space-separated word, further split at hyphen boundaries. Each
+   chunk remembers whether it starts a new word (so a space belongs
+   before it) or continues a hyphenated word on the same line (so it
+   glues directly onto the previous chunk with no space). */
+function tokenizeForWrap(text) {
   const words = String(text).split(/\s+/).filter(Boolean);
-  const lines = []; let cur = "";
+  const atoms = [];
   for (const word of words) {
-    const test = cur ? cur + " " + word : word;
-    if (font.widthOfTextAtSize(test, size) > maxWidth && cur) { lines.push(cur); cur = word; }
+    splitWordAtHyphens(word).forEach((chunk, i) => {
+      atoms.push({ text: chunk, spaceBefore: i === 0 });
+    });
+  }
+  return atoms;
+}
+
+function wrapLines(text, font, size, maxWidth) {
+  const atoms = tokenizeForWrap(text);
+  const lines = []; let cur = "";
+  for (const atom of atoms) {
+    const sep = atom.spaceBefore && cur ? " " : "";
+    const test = cur + sep + atom.text;
+    if (font.widthOfTextAtSize(test, size) > maxWidth && cur) { lines.push(cur); cur = atom.text; }
     else cur = test;
   }
   if (cur) lines.push(cur);
@@ -795,7 +826,13 @@ function drawTextInBox(page, box, text, font, startSize, color, align = "left") 
   while (size > 6) {
     lineHeight = size * 1.18;
     lines = wrapLines(text, font, size, boxW);
-    if (lines.length * lineHeight <= boxH) break;
+    // Checking height alone isn't enough: a value with no space or hyphen
+    // break opportunities left (or a box too narrow for even one chunk)
+    // can still come back as a single too-wide line, which would
+    // otherwise pass this check and overflow into whatever sits next to
+    // the box. Fall back to shrinking the font until every line fits.
+    const widestLine = Math.max(...lines.map((l) => font.widthOfTextAtSize(l, size)));
+    if (lines.length * lineHeight <= boxH && widestLine <= boxW) break;
     size -= 1;
   }
   let y = box.y1 - size;
