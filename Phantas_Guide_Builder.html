@@ -249,7 +249,6 @@ function b64ToBytes(b64) {
    ====================================================================== */
 const PAGE_W = 612, PAGE_H = 792;
 const HEADER_BAR_COLOR = rgb(72/255, 73/255, 70/255);
-const NAVY = rgb(10/255, 15/255, 160/255);
 const TEAL = rgb(17/255, 17/255, 92/255);
 const BLACK = rgb(0,0,0);
 const WHITE = rgb(1,1,1);
@@ -984,9 +983,9 @@ document.getElementById("generateBtn").addEventListener("click", async () => {
       drawTextInBox(contentPage, HDR_SITE_NAME_BOX, siteName, helv, 13.2, WHITE, "left");
       drawTextInBox(contentPage, HDR_ROBOT_TYPE_BOX, machineType, helvBold, 16, WHITE, "right");
       drawTextInBox(contentPage, HDR_ROBOT_SN_BOX, robotSn, helv, 8, WHITE, "right");
-      drawTextInBox(contentPage, MAP_NAME_BOX, entry.mapName, helvBold, 28, NAVY, "left");
-      drawTextInBox(contentPage, TASK_NAME_BOX, entry.taskName, helvBold, 24, NAVY, "left");
-      drawTextInBox(contentPage, POINT_NAME_BOX, entry.pointName, helvBold, 22.9, NAVY, "left");
+      drawTextInBox(contentPage, MAP_NAME_BOX, entry.mapName, helvBold, 28, BLACK, "left");
+      drawTextInBox(contentPage, TASK_NAME_BOX, entry.taskName, helvBold, 24, BLACK, "left");
+      drawTextInBox(contentPage, POINT_NAME_BOX, entry.pointName, helvBold, 22.9, BLACK, "left");
 
       const pointImg = await embedImageAuto(outDoc, entry.pointPhotoFile);
       drawImageInBox(contentPage, pointImg, POINT_PHOTO_BOX);
