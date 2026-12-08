@@ -564,7 +564,11 @@ function fileToBytes(file) {
     if (!file) { resolve(null); return; }
     const reader = new FileReader();
     reader.onload = () => resolve(new Uint8Array(reader.result));
-    reader.onerror = reject;
+    // reader.onerror fires with a plain Event, not an Error, so without this
+    // the rejection has no .message and surfaces upstream as "Error: undefined".
+    reader.onerror = () => reject(new Error(
+      (reader.error && reader.error.message) || `Couldn't read "${file.name}" from disk.`
+    ));
     reader.readAsArrayBuffer(file);
   });
 }
@@ -575,12 +579,51 @@ async function urlToBytes(url) {
   return new Uint8Array(await resp.arrayBuffer());
 }
 
-async function embedImageAuto(pdfDoc, file) {
+/* Picked photos aren't always a format the PDF engine's strict JPEG/PNG
+   decoders accept as-is -- a common case is an iPhone photo that is
+   actually HEIC under a ".jpg" name. The browser's own image decoder is
+   far more permissive (it's what renders the on-page preview), so instead
+   of trusting the file extension/MIME type, every photo is redrawn through
+   a canvas using the browser's decoder and re-encoded as a clean PNG
+   before being handed to the PDF engine. If the browser can preview it,
+   this can now embed it. */
+async function decodeFileToPngBytes(file) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch (e) {
+    throw new Error(
+      `Couldn't read this as an image (${(e && e.message) || "unrecognized format"}). ` +
+      `Try re-saving it as a JPEG or PNG and uploading that instead.`
+    );
+  }
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error("Couldn't re-encode this image."))),
+        "image/png"
+      );
+    });
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally {
+    if (bitmap.close) bitmap.close();
+  }
+}
+
+async function embedImageAuto(pdfDoc, file, fieldLabel) {
   if (!file) return null;
-  const bytes = await fileToBytes(file);
-  const type = file.type || "";
-  if (type.includes("png")) return pdfDoc.embedPng(bytes);
-  return pdfDoc.embedJpg(bytes);
+  try {
+    const pngBytes = await decodeFileToPngBytes(file);
+    return await pdfDoc.embedPng(pngBytes);
+  } catch (e) {
+    const prefix = fieldLabel ? `${fieldLabel}: ` : "";
+    throw new Error(`${prefix}${(e && e.message) || "couldn't read this image file."}`);
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -948,7 +991,7 @@ document.getElementById("generateBtn").addEventListener("click", async () => {
     coverBox(titlePage, photoBox, WHITE, IMG_PAD);
     drawTextInBox(titlePage, nameBox, siteName, helvBold, 30, BLACK, "left");
     drawTextInBox(titlePage, addrBox, siteAddress.toUpperCase(), helvBold, 12, TEAL, "left");
-    const siteImg = await embedImageAuto(outDoc, sitePhotoFile);
+    const siteImg = await embedImageAuto(outDoc, sitePhotoFile, "Site Photo");
     drawImageInBox(titlePage, siteImg, photoBox);
     // No file selected here means the photo box is left blank with no
     // error of any kind -- flag it so the final status line says so
@@ -985,7 +1028,9 @@ document.getElementById("generateBtn").addEventListener("click", async () => {
       drawTextInBox(contentPage, TASK_NAME_BOX, entry.taskName, helvBold, 24, BLACK, "left");
       drawTextInBox(contentPage, POINT_NAME_BOX, entry.pointName, helvBold, 22.9, BLACK, "left");
 
-      const pointImg = await embedImageAuto(outDoc, entry.pointPhotoFile);
+      const pointImg = await embedImageAuto(
+        outDoc, entry.pointPhotoFile, `Map & Task Page #${i + 1}, Localization Point Photo`
+      );
       drawImageInBox(contentPage, pointImg, POINT_PHOTO_BOX);
 
       let mapImg;
@@ -994,7 +1039,9 @@ document.getElementById("generateBtn").addEventListener("click", async () => {
         const reportData = await getOrFetchReportData(entry.entryEl, entry.mapReportUrl);
         mapImg = await outDoc.embedPng(reportData.mapPngBytes);
       } else {
-        mapImg = await embedImageAuto(outDoc, entry.mapPhotoFile);
+        mapImg = await embedImageAuto(
+          outDoc, entry.mapPhotoFile, `Map & Task Page #${i + 1}, Map Screenshot`
+        );
       }
       drawImageInBox(contentPage, mapImg, MAP_PHOTO_BOX);
     }
@@ -1030,7 +1077,11 @@ document.getElementById("generateBtn").addEventListener("click", async () => {
     );
   } catch (err) {
     console.error(err);
-    setStatus("Error: " + err.message, "error");
+    // Fall back to something other than "undefined" if whatever was thrown
+    // isn't a proper Error with a .message (a raw browser event, a string,
+    // etc), so this status line is never less useful than it has to be.
+    const message = (err && err.message) || (typeof err === "string" ? err : "Something went wrong. Please try again.");
+    setStatus("Error: " + message, "error");
   } finally {
     btn.disabled = false;
   }
