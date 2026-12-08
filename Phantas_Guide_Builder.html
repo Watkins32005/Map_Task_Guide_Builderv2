@@ -253,7 +253,15 @@ const NAVY = rgb(10/255, 15/255, 160/255);
 const TEAL = rgb(17/255, 17/255, 92/255);
 const BLACK = rgb(0,0,0);
 const WHITE = rgb(1,1,1);
-const IMG_PAD = 4;
+// Some title-page templates (confirmed on at least the v1.2/v1.3 Phantas
+// backgrounds) have a decorative rounded "frame" shape baked into the
+// artwork behind the photo placeholder that sits a bit taller than the
+// photo box itself, most noticeably above it. A small pad was leaving a
+// sliver of that frame visible above the pasted-in Site Photo. 18pt
+// comfortably clears the measured ~13pt overhang with room to spare,
+// while still staying clear of the Site Address text above and the map
+// graphic below on every known template.
+const IMG_PAD = 18;
 
 function topDownBox(b) {
   // {left, right, top, bottom} measured from page top -> {x0,x1,y0,y1} PDF coords
