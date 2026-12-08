@@ -91,15 +91,9 @@
 <main>
 
   <div class="card">
-    <h2><span class="step-num">1</span> Connect Your Repository</h2>
-    <p class="sub">Pre-connected to the Map &amp; Task Guide Builder repository -- it loads automatically below. Change the URL and click Load Repository only if you want to point this at a different manifest.</p>
-
-    <label for="repoUrl">Manifest URL</label>
-    <input type="url" id="repoUrl" placeholder="https://raw.githubusercontent.com/your-org/your-repo/main/manifest.json">
-    <div class="inline-row" style="margin-top:10px;">
-      <button class="btn btn-secondary" id="loadRepoBtn" type="button">Load Repository</button>
-      <div id="repoStatus" class="repo-status"></div>
-    </div>
+    <h2><span class="step-num">1</span> Repository</h2>
+    <p class="sub">Connected to the Cobotiq Map &amp; Task Guide Builder repository -- Title Pages, QR/back pages, and machine types are pulled from there automatically. Nothing to set up here.</p>
+    <div id="repoStatus" class="repo-status"></div>
   </div>
 
   <div class="card">
@@ -307,12 +301,15 @@ function setRepoStatus(msg, cls) {
   el.className = "repo-status" + (cls ? " " + cls : "");
 }
 
+// This tool is hard-wired to Cobotiq's Map & Task Guide Builder repository.
+// There is no field to change it in the page -- update this constant (and
+// push) if the manifest ever needs to move.
+const MANIFEST_URL = "https://raw.githubusercontent.com/Watkins32005/Map_Task_Guide_Builderv2/main/manifest.json";
+
 async function loadRepository() {
-  const url = document.getElementById("repoUrl").value.trim();
-  if (!url) { setRepoStatus("Enter a manifest URL first.", "err"); return; }
   setRepoStatus("Loading...");
   try {
-    const resp = await fetch(url, { cache: "no-store" });
+    const resp = await fetch(MANIFEST_URL, { cache: "no-store" });
     if (!resp.ok) throw new Error(`Server returned ${resp.status}`);
     const manifest = await resp.json();
     if (!manifest.titlePages && !manifest.qrPages) {
@@ -324,7 +321,6 @@ async function loadRepository() {
     renderTitlePageList();
     renderQrPageList();
     renderMachineTypeSelect();
-    localStorage.setItem("phantasGuideBuilder.repoUrl", url);
     setRepoStatus(
       `Loaded ${repository.titlePages.length} title page(s), ${repository.qrPages.length} QR/back page(s), and ${repository.machineTypes.length} machine type(s).`,
       "ok"
@@ -332,24 +328,13 @@ async function loadRepository() {
   } catch (err) {
     console.error(err);
     setRepoStatus(
-      "Couldn't load that manifest (" + err.message + "). Check the URL is a direct raw link (e.g. raw.githubusercontent.com) and returns JSON.",
+      "Couldn't load the repository (" + err.message + "). Try refreshing the page; if it keeps happening, let support know.",
       "err"
     );
   }
 }
 
-document.getElementById("loadRepoBtn").addEventListener("click", loadRepository);
-
-// This tool is wired to Cobotiq's Map & Task Guide Builder repository by
-// default. Change the field and click Load Repository to point it
-// somewhere else instead -- your choice is remembered for next time.
-const DEFAULT_MANIFEST_URL = "https://raw.githubusercontent.com/Watkins32005/Map_Task_Guide_Builderv2/main/manifest.json";
-
-(function restoreRepoUrlAndAutoLoad() {
-  const saved = localStorage.getItem("phantasGuideBuilder.repoUrl");
-  document.getElementById("repoUrl").value = saved || DEFAULT_MANIFEST_URL;
-  loadRepository();
-})();
+loadRepository();
 
 function renderTitlePageList() {
   const wrap = document.getElementById("titlePageList");
